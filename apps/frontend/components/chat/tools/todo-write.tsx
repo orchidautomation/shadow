@@ -70,9 +70,11 @@ export function TodoWriteTool({ message }: { message: Message }) {
   const toolMeta = message.metadata?.tool;
   if (!toolMeta) return null;
 
-  const { args, result } = toolMeta;
-  const merge = args.merge as boolean;
-  const todos = args.todos as TodoItem[];
+  const input = toolMeta.input as Record<string, unknown>;
+  const result =
+    toolMeta.output ?? (toolMeta as unknown as { result?: unknown }).result;
+  const merge = (input.merge as boolean) ?? false;
+  const todos = (input.todos as TodoItem[]) ?? [];
 
   // Parse result to get totalTodos for merge operations
   let parsedResult;

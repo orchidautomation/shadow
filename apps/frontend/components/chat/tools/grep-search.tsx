@@ -8,11 +8,11 @@ export function GrepSearchTool({ message }: { message: Message }) {
   const toolMeta = message.metadata?.tool;
   if (!toolMeta) return null;
 
-  const { args, status } = toolMeta;
-  const query = args.query as string;
-  const includePattern = args.include_pattern as string;
-  const excludePattern = args.exclude_pattern as string;
-  const caseSensitive = args.case_sensitive as boolean;
+  const { input, status } = toolMeta;
+  const query = (input?.query as string) || "";
+  const includePattern = input?.include_pattern as string;
+  const excludePattern = input?.exclude_pattern as string;
+  const caseSensitive = Boolean(input?.case_sensitive);
 
   const result = getToolResult(toolMeta, "grep_search") as GrepResult | null;
   const title = `${query}${caseSensitive ? " (case sensitive)" : ""}`;

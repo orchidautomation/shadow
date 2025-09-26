@@ -338,7 +338,9 @@ export const ListMemoriesResultSchema = BaseResultSchema.extend({
       })
     )
     .optional(),
-  memoriesByCategory: z.record(z.array(z.any())).optional(),
+  memoriesByCategory: z
+    .record(z.string(), z.array(z.any()))
+    .optional(),
   totalCount: z.number().optional(),
 });
 

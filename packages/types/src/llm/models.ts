@@ -2,7 +2,7 @@ import { ApiKeys, ApiKeyProvider } from "../api-keys";
 
 export interface LLMConfig {
   model: string;
-  maxTokens?: number;
+  maxOutputTokens?: number;
   temperature?: number;
   systemPrompt?: string;
   provider: "anthropic" | "openai" | "openrouter" /* | "groq" | "ollama" */;

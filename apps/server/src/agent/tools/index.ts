@@ -43,9 +43,11 @@ const activeMCPManagers = new Map<string, MCPManager>();
 function createMCPToolWrapper(
   originalName: string,
   mcpTool: {
-    execute: (params: Record<string, unknown>) => Promise<unknown>;
-    description: string;
-    parameters: unknown;
+    execute?: (params: Record<string, unknown>) => Promise<unknown>;
+    description?: string;
+    inputSchema?: unknown;
+    outputSchema?: unknown;
+    parameters?: unknown;
   }
 ): MCPToolWrapper {
   const transformedName = transformMCPToolName(originalName);
@@ -64,7 +66,9 @@ function createMCPToolWrapper(
   };
 
   return {
-    ...mcpTool,
+    description: mcpTool.description || "",
+    inputSchema: mcpTool.inputSchema ?? mcpTool.parameters ?? {},
+    outputSchema: mcpTool.outputSchema,
     execute: async (params: Record<string, unknown>) => {
       console.log(
         `[MCP_TOOL] Executing ${originalName} (transformed from ${transformedName})`
@@ -84,6 +88,11 @@ function createMCPToolWrapper(
       }
 
       try {
+        if (!mcpTool.execute) {
+          throw new Error(
+            `MCP tool ${originalName} does not provide an execute implementation`
+          );
+        }
         return await mcpTool.execute(modifiedParams);
       } catch (error) {
         console.error(`[MCP_TOOL] Error executing ${originalName}:`, error);
@@ -235,7 +244,7 @@ export async function createTools(taskId: string, workspacePath?: string) {
   const baseTools = {
     todo_write: tool({
       description: readDescription("todo_write"),
-      parameters: TodoWriteParamsSchema,
+      inputSchema: TodoWriteParamsSchema,
       execute: async ({ merge, todos, explanation }) => {
         try {
           console.log(`[TODO_WRITE] ${explanation}`);
@@ -357,7 +366,7 @@ export async function createTools(taskId: string, workspacePath?: string) {
 
     read_file: tool({
       description: readDescription("read_file"),
-      parameters: ReadFileParamsSchema,
+      inputSchema: ReadFileParamsSchema,
       execute: async ({
         target_file,
         should_read_entire_file,
@@ -377,7 +386,7 @@ export async function createTools(taskId: string, workspacePath?: string) {
 
     run_terminal_cmd: tool({
       description: readDescription("run_terminal_cmd"),
-      parameters: RunTerminalCmdParamsSchema,
+      inputSchema: RunTerminalCmdParamsSchema,
       execute: async ({ command, is_background, explanation }) => {
         console.log(`[TERMINAL_CMD] ${explanation}`);
 
@@ -404,7 +413,7 @@ export async function createTools(taskId: string, workspacePath?: string) {
 
     list_dir: tool({
       description: readDescription("list_dir"),
-      parameters: ListDirParamsSchema,
+      inputSchema: ListDirParamsSchema,
       execute: async ({ relative_workspace_path, explanation }) => {
         console.log(`[LIST_DIR] ${explanation}`);
         const result = await executor.listDirectory(relative_workspace_path);
@@ -414,7 +423,7 @@ export async function createTools(taskId: string, workspacePath?: string) {
 
     grep_search: tool({
       description: readDescription("grep_search"),
-      parameters: GrepSearchParamsSchema,
+      inputSchema: GrepSearchParamsSchema,
       execute: async ({
         query,
         include_pattern,
@@ -434,7 +443,7 @@ export async function createTools(taskId: string, workspacePath?: string) {
 
     edit_file: tool({
       description: readDescription("edit_file"),
-      parameters: EditFileParamsSchema,
+      inputSchema: EditFileParamsSchema,
       execute: async ({
         target_file,
         instructions,
@@ -454,7 +463,7 @@ export async function createTools(taskId: string, workspacePath?: string) {
 
     search_replace: tool({
       description: readDescription("search_replace"),
-      parameters: SearchReplaceParamsSchema,
+      inputSchema: SearchReplaceParamsSchema,
       execute: async ({ file_path, old_string, new_string, is_new_file }) => {
         console.log(`[SEARCH_REPLACE] Replacing text in ${file_path}`);
         const result = await executor.searchReplace(
@@ -469,7 +478,7 @@ export async function createTools(taskId: string, workspacePath?: string) {
 
     file_search: tool({
       description: readDescription("file_search"),
-      parameters: FileSearchParamsSchema,
+      inputSchema: FileSearchParamsSchema,
       execute: async ({ query, explanation }) => {
         console.log(`[FILE_SEARCH] ${explanation}`);
         const result = await executor.searchFiles(query);
@@ -479,7 +488,7 @@ export async function createTools(taskId: string, workspacePath?: string) {
 
     delete_file: tool({
       description: readDescription("delete_file"),
-      parameters: DeleteFileParamsSchema,
+      inputSchema: DeleteFileParamsSchema,
       execute: async ({ target_file, explanation }) => {
         console.log(`[DELETE_FILE] ${explanation}`);
         const result = await executor.deleteFile(target_file);
@@ -489,7 +498,7 @@ export async function createTools(taskId: string, workspacePath?: string) {
 
     add_memory: tool({
       description: readDescription("add_memory"),
-      parameters: z.object({
+      inputSchema: z.object({
         content: z.string().describe("Concise memory content to store"),
         category: z
           .enum([
@@ -561,7 +570,7 @@ export async function createTools(taskId: string, workspacePath?: string) {
 
     list_memories: tool({
       description: readDescription("list_memories"),
-      parameters: z.object({
+      inputSchema: z.object({
         category: z
           .enum([
             "INFRA",
@@ -656,7 +665,7 @@ export async function createTools(taskId: string, workspacePath?: string) {
 
     remove_memory: tool({
       description: readDescription("remove_memory"),
-      parameters: z.object({
+      inputSchema: z.object({
         memoryId: z.string().describe("ID of the memory to remove"),
         explanation: z
           .string()
@@ -731,20 +740,18 @@ export async function createTools(taskId: string, workspacePath?: string) {
       );
 
       for (const [originalName, mcpTool] of Object.entries(rawMCPTools)) {
-        const transformedName = transformMCPToolName(originalName);
-
-        console.log(`[MCP_TRANSFORM] ${originalName} → ${transformedName}`);
-
         const wrappedTool = createMCPToolWrapper(
           originalName,
           mcpTool as {
-            execute: (params: Record<string, unknown>) => Promise<unknown>;
-            description: string;
-            parameters: unknown;
+            execute?: (params: Record<string, unknown>) => Promise<unknown>;
+            description?: string;
+            inputSchema?: unknown;
+            outputSchema?: unknown;
+            parameters?: unknown;
           }
         );
 
-        mcpTools[transformedName] = wrappedTool;
+        mcpTools[originalName] = wrappedTool;
       }
 
       console.log(
@@ -765,7 +772,7 @@ export async function createTools(taskId: string, workspacePath?: string) {
       ...baseTools,
       semantic_search: tool({
         description: readDescription("semantic_search"),
-        parameters: SemanticSearchParamsSchema,
+        inputSchema: SemanticSearchParamsSchema,
         execute: async ({ query, explanation }) => {
           console.log(`[SEMANTIC_SEARCH] ${explanation}`);
 

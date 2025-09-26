@@ -31,7 +31,7 @@ export function createValidator<T>(schema: z.ZodSchema<T>) {
     if (result.success) {
       return { success: true, data: result.data };
     } else {
-      const errorMessage = result.error.errors
+      const errorMessage = result.error.issues
         .map((e) => `${e.path.join(".")}: ${e.message}`)
         .join(", ");
       return { success: false, error: errorMessage };
@@ -102,14 +102,14 @@ export function getToolResult(
   toolMeta: MessageMetadata["tool"] | undefined,
   toolName: ToolName
 ) {
-  if (!toolMeta?.result || toolMeta.name !== toolName) return null;
+  if (!toolMeta?.output || toolMeta.name !== toolName) return null;
 
   try {
     // Handle both new object format and legacy JSON strings
     const rawResult =
-      typeof toolMeta.result === "string"
-        ? JSON.parse(toolMeta.result)
-        : toolMeta.result;
+      typeof toolMeta.output === "string"
+        ? JSON.parse(toolMeta.output)
+        : toolMeta.output;
 
     // Get the appropriate schema for validation
     const schema = ToolResultSchemas[toolName];

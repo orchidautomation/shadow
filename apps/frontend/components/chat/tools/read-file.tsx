@@ -10,10 +10,10 @@ export function ReadFileTool({ message }: { message: Message }) {
   const toolMeta = message.metadata?.tool;
   if (!toolMeta) return null;
 
-  const { args, status } = toolMeta;
-  const filePath = args.target_file as string;
-  const startLine = args.start_line_one_indexed as number;
-  const endLine = args.end_line_one_indexed_inclusive as number;
+  const { input, status } = toolMeta;
+  const filePath = (input?.target_file as string) || "";
+  const startLine = input?.start_line_one_indexed as number | undefined;
+  const endLine = input?.end_line_one_indexed_inclusive as number | undefined;
 
   const lineRange =
     startLine && endLine ? `${startLine}-${endLine}` : undefined;

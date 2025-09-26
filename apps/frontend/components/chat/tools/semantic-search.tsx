@@ -7,16 +7,22 @@ export function SemanticSearchTool({ message }: { message: Message }) {
   const toolMeta = message.metadata?.tool;
   if (!toolMeta) return null;
 
-  const { args, status, result } = toolMeta;
-  const query = args.query as string;
-  const targetDirectories = args.targetDirectories as string[] | undefined;
+  const { input, status, output } = toolMeta;
+  const rawResult = output ?? (toolMeta as unknown as { result?: unknown }).result;
+  const query = (input?.query as string) || "";
+  const targetDirectories = input?.targetDirectories as string[] | undefined;
 
   let parsedResult: SemanticSearchToolResult | null = null;
   try {
-    parsedResult = typeof result === "string" ? JSON.parse(result) : result;
+    parsedResult =
+      typeof rawResult === "string"
+        ? (JSON.parse(rawResult) as SemanticSearchToolResult)
+        : (rawResult as SemanticSearchToolResult | null);
   } catch {
     // If parsing fails, we'll show the raw result
   }
+
+  const hasResult = rawResult !== undefined && rawResult !== null;
 
   return (
     <ToolComponent
@@ -42,7 +48,7 @@ export function SemanticSearchTool({ message }: { message: Message }) {
         </div>
       )}
 
-      {result &&
+      {hasResult &&
         status === "COMPLETED" &&
         (parsedResult ? (
           parsedResult.success ? (

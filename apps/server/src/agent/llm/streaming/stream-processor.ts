@@ -3,24 +3,22 @@ import {
   Message,
   ModelType,
   StreamChunk,
-  ToolName,
   getModelProvider,
-  toCoreMessage,
+  toModelMessage,
   ApiKeys,
   AvailableModels,
 } from "@repo/types";
 import {
-  CoreMessage,
+  ModelMessage,
   streamText,
   generateText,
   NoSuchToolError,
-  InvalidToolArgumentsError,
+  InvalidToolInputError,
   ToolSet,
+  stepCountIs,
+  ProviderMetadata,
 } from "ai";
-import type {
-  LanguageModelV1FunctionToolCall,
-  LanguageModelV1ProviderMetadata,
-} from "@ai-sdk/provider";
+import type { LanguageModelV2ToolCall } from "@ai-sdk/provider";
 import { createTools } from "../../tools";
 import { ModelProvider } from "../models/model-provider";
 import { ChunkHandlers } from "./chunk-handlers";
@@ -46,8 +44,8 @@ export class StreamProcessor {
     try {
       const modelInstance = this.modelProvider.getModel(model, userApiKeys);
 
-      // Convert our messages to AI SDK CoreMessage format
-      const coreMessages: CoreMessage[] = messages.map(toCoreMessage);
+      // Convert our messages to AI SDK ModelMessage format
+      const modelMessages: ModelMessage[] = messages.map(toModelMessage);
 
       // Use pre-created tools if provided, otherwise create tools with task context if taskId is provided
       const tools =
@@ -58,12 +56,12 @@ export class StreamProcessor {
       const isGPT5Family =
         model === AvailableModels.GPT_5 || model === AvailableModels.GPT_5_MINI;
 
-      let finalMessages: CoreMessage[];
+      let finalMessages: ModelMessage[];
       if (isAnthropicModel) {
-        const systemMessages = coreMessages.filter(
+        const systemMessages = modelMessages.filter(
           (msg) => msg.role === "system"
         );
-        const nonSystemMessages = coreMessages.filter(
+        const nonSystemMessages = modelMessages.filter(
           (msg) => msg.role !== "system"
         );
 
@@ -74,15 +72,15 @@ export class StreamProcessor {
             providerOptions: {
               anthropic: { cacheControl: { type: "ephemeral" } },
             },
-          } as CoreMessage,
+          } as ModelMessage,
           ...systemMessages,
           ...nonSystemMessages,
         ];
       } else {
-        finalMessages = coreMessages;
+        finalMessages = modelMessages;
       }
 
-      const reasoningProviderOptions: LanguageModelV1ProviderMetadata = {
+      const reasoningProviderOptions: ProviderMetadata = {
         anthropic: {
           thinking: {
             type: "enabled",
@@ -103,14 +101,14 @@ export class StreamProcessor {
         ...(isAnthropicModel ? {} : { system: systemPrompt }),
         messages: finalMessages,
         temperature: isGPT5Family ? 1 : 0.7,
-        maxSteps: MAX_STEPS,
+        stopWhen: stepCountIs(MAX_STEPS),
         providerOptions: reasoningProviderOptions,
         ...(isAnthropicModel && {
           headers: {
             "anthropic-beta": "interleaved-thinking-2025-05-14",
           },
         }),
-        ...(enableTools && tools && { tools, toolCallStreaming: true }),
+        ...(enableTools && tools && { tools }),
         ...(abortSignal && { abortSignal }),
         experimental_telemetry: braintrustService.getOperationTelemetry(
           "chat-stream",
@@ -137,28 +135,28 @@ export class StreamProcessor {
               error,
             }: {
               system: string | undefined;
-              messages: CoreMessage[];
-              toolCall: LanguageModelV1FunctionToolCall;
+              messages: ModelMessage[];
+              toolCall: LanguageModelV2ToolCall;
               tools: ToolSet;
-              error: NoSuchToolError | InvalidToolArgumentsError;
-            }): Promise<LanguageModelV1FunctionToolCall | null> => {
+              error: NoSuchToolError | InvalidToolInputError;
+            }): Promise<LanguageModelV2ToolCall | null> => {
               // Log error details for debugging
               console.log(
                 `[REPAIR_DEBUG] Tool call repair triggered for ${toolCall.toolName}:`,
                 {
                   errorType: error.constructor.name,
                   errorMessage: error.message,
-                  isInvalidArgs: error instanceof InvalidToolArgumentsError,
+                  isInvalidArgs: error instanceof InvalidToolInputError,
                   isNoSuchTool: error instanceof NoSuchToolError,
-                  originalArgs: toolCall.args,
+                  originalInput: toolCall.input,
                   toolCallId: toolCall.toolCallId,
                 }
               );
 
               // Only handle parameter validation errors, let other errors fail normally
-              if (error.constructor.name !== "InvalidToolArgumentsError") {
+              if (!(error instanceof InvalidToolInputError)) {
                 console.log(
-                  `[REPAIR_DEBUG] Skipping repair - error type: ${error.constructor.name}, instanceof check: ${error instanceof InvalidToolArgumentsError}`
+                  `[REPAIR_DEBUG] Skipping repair - error type: ${error.constructor.name}`
                 );
                 return null;
               }
@@ -176,7 +174,7 @@ export class StreamProcessor {
                     ...messages,
                     {
                       role: "assistant" as const,
-                      content: `I attempted to call the tool ${toolCall.toolName} with arguments: ${toolCall.args}`,
+                      content: `I attempted to call the tool ${toolCall.toolName} with input: ${JSON.stringify(toolCall.input)}`,
                     },
                     {
                       role: "user" as const,
@@ -189,7 +187,7 @@ export class StreamProcessor {
                       taskId,
                       toolName: toolCall.toolName,
                       errorType: error.constructor.name,
-                      originalArgs: toolCall.args,
+                      originalInput: toolCall.input,
                       modelProvider,
                     }),
                 });
@@ -210,16 +208,16 @@ export class StreamProcessor {
                   console.log(
                     `[REPAIR_DEBUG] Successfully repaired ${toolCall.toolName}:`,
                     {
-                      originalArgs: toolCall.args,
-                      repairedArgs: JSON.stringify(repairedToolCall.args),
+                      originalInput: toolCall.input,
+                      repairedInput: JSON.stringify(repairedToolCall.input),
                     }
                   );
 
                   return {
-                    toolCallType: "function" as const,
-                    toolCallId: toolCall.toolCallId, // Keep original ID
+                    type: "tool-call" as const,
+                    toolCallId: toolCall.toolCallId,
                     toolName: repairedToolCall.toolName,
-                    args: JSON.stringify(repairedToolCall.args),
+                    input: repairedToolCall.input,
                   };
                 }
 
@@ -295,7 +293,7 @@ export class StreamProcessor {
         throw error;
       }
 
-      const toolCallMap = new Map<string, ToolName>(); // toolCallId -> validated toolName
+      const toolCallMap = new Map<string, string>(); // toolCallId -> validated toolName
 
       // Check if fullStream is accessible (don't rely on truthiness since it could be a getter)
       if (!result.fullStream || !(Symbol.asyncIterator in result.fullStream)) {
@@ -328,6 +326,17 @@ export class StreamProcessor {
 
       for await (const chunk of result.fullStream as AsyncIterable<AIStreamChunk>) {
         switch (chunk.type) {
+          case "start":
+          case "start-step":
+          case "text-start":
+          case "text-end":
+          case "tool-input-end":
+          case "reasoning-start":
+          case "reasoning-end":
+          case "raw":
+            // These events carry metadata we don't currently expose downstream.
+            break;
+
           case "text-delta": {
             const streamChunk = this.chunkHandlers.handleTextDelta(chunk);
             if (streamChunk) {
@@ -336,8 +345,26 @@ export class StreamProcessor {
             break;
           }
 
+          case "reasoning-delta": {
+            const streamChunk = this.chunkHandlers.handleReasoning(
+              chunk as Extract<AIStreamChunk, { type: "reasoning-delta" }>
+            );
+            if (streamChunk) {
+              yield streamChunk;
+            }
+            break;
+          }
+
           case "tool-call": {
-            const streamChunks = this.chunkHandlers.handleToolCall(
+            const streamChunks = this.chunkHandlers.handleToolCall(chunk, toolCallMap);
+            for (const streamChunk of streamChunks) {
+              yield streamChunk;
+            }
+            break;
+          }
+
+          case "tool-input-start": {
+            const streamChunks = this.chunkHandlers.handleToolInputStart(
               chunk,
               toolCallMap
             );
@@ -347,20 +374,11 @@ export class StreamProcessor {
             break;
           }
 
-          case "tool-call-streaming-start": {
-            const streamChunks =
-              this.chunkHandlers.handleToolCallStreamingStart(
-                chunk,
-                toolCallMap
-              );
-            for (const streamChunk of streamChunks) {
-              yield streamChunk;
-            }
-            break;
-          }
-
-          case "tool-call-delta": {
-            const streamChunks = this.chunkHandlers.handleToolCallDelta(chunk);
+          case "tool-input-delta": {
+            const streamChunks = this.chunkHandlers.handleToolInputDelta(
+              chunk,
+              toolCallMap
+            );
             for (const streamChunk of streamChunks) {
               yield streamChunk;
             }
@@ -378,6 +396,22 @@ export class StreamProcessor {
             break;
           }
 
+          case "tool-error": {
+            const streamChunk = this.chunkHandlers.handleToolError(chunk);
+            if (streamChunk) {
+              yield streamChunk;
+            }
+            break;
+          }
+
+          case "finish-step": {
+            const streamChunk = this.chunkHandlers.handleFinishStep(chunk);
+            if (streamChunk) {
+              yield streamChunk;
+            }
+            break;
+          }
+
           case "finish": {
             const streamChunks = this.chunkHandlers.handleFinish(chunk, model);
             for (const streamChunk of streamChunks) {
@@ -386,35 +420,23 @@ export class StreamProcessor {
             break;
           }
 
-          case "reasoning": {
-            const streamChunk = this.chunkHandlers.handleReasoning(chunk);
-            if (streamChunk) {
-              yield streamChunk;
-            }
-            break;
-          }
-
-          case "reasoning-signature": {
-            const streamChunk =
-              this.chunkHandlers.handleReasoningSignature(chunk);
-            if (streamChunk) {
-              yield streamChunk;
-            }
-            break;
-          }
-
-          case "redacted-reasoning": {
-            const streamChunk =
-              this.chunkHandlers.handleRedactedReasoning(chunk);
-            if (streamChunk) {
-              yield streamChunk;
-            }
-            break;
-          }
-
           case "error": {
             const streamChunk = this.chunkHandlers.handleError(chunk);
             yield streamChunk;
+            break;
+          }
+
+          case "abort": {
+            yield {
+              type: "error",
+              error: "Stream aborted",
+              finishReason: "error",
+            };
+            break;
+          }
+
+          default: {
+            console.debug("[STREAM_DEBUG] Unhandled chunk type", chunk.type);
             break;
           }
         }

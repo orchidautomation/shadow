@@ -33,7 +33,8 @@ export interface MCPToolMeta {
 export interface MCPToolWrapper {
   execute: (params: Record<string, unknown>) => Promise<unknown>;
   description: string;
-  parameters: unknown; // JSON Schema object
+  inputSchema: unknown; // JSON Schema object
+  outputSchema?: unknown;
   meta: MCPToolMeta;
 }
 

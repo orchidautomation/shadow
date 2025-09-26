@@ -8,6 +8,7 @@ import type {
   ReasoningPart,
   RedactedReasoningPart,
 } from "@repo/types";
+import type { LanguageModelV2ToolResultOutput } from "@ai-sdk/provider";
 import { AlertCircle, Copy, Check, MoreHorizontal } from "lucide-react";
 import { useState, useMemo, useCallback } from "react";
 import { MemoizedMarkdown } from "../markdown/memoized-markdown";
@@ -82,13 +83,17 @@ export function AssistantMessage({
   const { autoPRStatus } = useTaskSocketContext();
 
   const toolResultsMap = useMemo(() => {
-    const map = new Map<string, { result: unknown; toolName: string }>();
+    const map = new Map<string, { output?: unknown; toolName: string }>();
     if (!message.metadata?.parts || message.metadata.parts.length === 0)
       return map;
     message.metadata.parts.forEach((part) => {
       if (part.type === "tool-result") {
+        const toolResultPart = part as unknown as {
+          output?: unknown;
+          result?: unknown;
+        };
         map.set(part.toolCallId, {
-          result: part.result,
+          output: toolResultPart.output ?? toolResultPart.result,
           toolName: part.toolName,
         });
       }
@@ -190,17 +195,24 @@ export function AssistantMessage({
         if (group.type === "tool-call") {
           const part = group.part as ToolCallPart;
           const toolResult = toolResultsMap.get(part.toolCallId);
+          const toolResultOutput = (toolResult?.output ??
+            (toolResult as unknown as { result?: unknown })?.result) as
+            | ToolResultTypes["result"]
+            | ValidationErrorResult
+            | undefined;
 
           // Check if result is a validation error
           const isValidationError =
-            toolResult?.result &&
-            typeof toolResult.result === "object" &&
-            "success" in toolResult.result &&
-            toolResult.result.success === false &&
+            toolResultOutput &&
+            typeof toolResultOutput === "object" &&
+            "success" in toolResultOutput &&
+            (toolResultOutput as ValidationErrorResult).success === false &&
             // Exclude terminal commands that actually executed (have exitCode)
             !(
               part.toolName === "run_terminal_cmd" &&
-              "exitCode" in toolResult.result
+              toolResultOutput &&
+              typeof toolResultOutput === "object" &&
+              "exitCode" in (toolResultOutput as Record<string, unknown>)
             );
 
           if (isValidationError) {
@@ -209,8 +221,8 @@ export function AssistantMessage({
                 key={`validation-error-${groupIndex}`}
                 toolName={part.toolName}
                 toolCallId={part.toolCallId}
-                args={part.args as Record<string, unknown>}
-                error={toolResult.result as ValidationErrorResult}
+                input={part.input as Record<string, unknown>}
+                error={toolResultOutput as ValidationErrorResult}
               />
             );
           }
@@ -218,8 +230,8 @@ export function AssistantMessage({
           // Determine status from streaming state and result availability
           const isStreamingMessage = part.streamingState !== undefined;
           const isInProgress = isStreamingMessage
-            ? !part.argsComplete || !toolResult // Streaming: check both
-            : !toolResult; // Database: only check result exists
+            ? !part.argsComplete || !toolResultOutput // Streaming: check both
+            : !toolResultOutput; // Database: only check result exists
           const status = isInProgress ? "RUNNING" : "COMPLETED";
 
           if (isStreamingMessage && isInProgress) {
@@ -244,7 +256,7 @@ export function AssistantMessage({
           // Create a proper tool message for rendering
           // Merge regular args with partial args from streaming
           const mergedArgs = {
-            ...(part.args || {}),
+            ...(part.input || {}),
             ...(part.partialArgs || {}), // Partial args take precedence during streaming
           } as Record<string, unknown>;
 
@@ -257,9 +269,9 @@ export function AssistantMessage({
             metadata: {
               tool: {
                 name: part.toolName,
-                args: mergedArgs,
+                input: mergedArgs,
                 status,
-                result: toolResult?.result as ToolResultTypes["result"],
+                output: toolResultOutput as ToolResultTypes["result"],
               },
               streamingState: part.streamingState,
               partialArgs: part.partialArgs,

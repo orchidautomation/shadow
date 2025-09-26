@@ -7,8 +7,8 @@ export function AddMemoryTool({ message }: { message: Message }) {
   const toolMeta = message.metadata?.tool;
   if (!toolMeta) return null;
 
-  const { args } = toolMeta;
-  const content = args.content as string;
+  const input = toolMeta.input as Record<string, unknown>;
+  const content = (input?.content as string) || "";
 
   return (
     <ToolComponent

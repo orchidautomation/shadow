@@ -4,12 +4,12 @@ import { ToolComponent } from "./tool";
 
 export function ValidationErrorTool({
   toolName,
-  args,
+  input,
   error,
   toolCallId,
 }: {
   toolName: string;
-  args: Record<string, unknown>;
+  input: Record<string, unknown>;
   error: ValidationErrorResult;
   toolCallId: string;
 }) {
@@ -37,11 +37,11 @@ export function ValidationErrorTool({
           </div>
         )}
         <div>Tool Call ID: {toolCallId}</div>
-        {!isProduction && Object.keys(args).length > 0 && (
+        {!isProduction && Object.keys(input).length > 0 && (
           <details>
             <summary className="cursor-pointer">Tool Arguments</summary>
             <pre className="bg-muted mt-1 overflow-x-auto rounded p-2 text-xs">
-              {JSON.stringify(args, null, 2)}
+              {JSON.stringify(input, null, 2)}
             </pre>
           </details>
         )}

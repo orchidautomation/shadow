@@ -12,6 +12,7 @@ import {
   generateTaskId,
 } from "@repo/types";
 import { TextPart, ToolCallPart, ToolResultPart } from "ai";
+import type { LanguageModelV2ToolResultOutput } from "@ai-sdk/provider";
 import { randomUUID } from "crypto";
 import { type ChatMessage } from "../../../../packages/db/src/client";
 import { LLMService } from "./llm";
@@ -1008,7 +1009,7 @@ These are specific instructions from the user that should be followed throughout
             type: "tool-call",
             toolCallId: chunk.toolCall.id,
             toolName: chunk.toolCall.name,
-            args: chunk.toolCall.args,
+            input: chunk.toolCall.input,
           };
           assistantParts.push(toolCallPart);
 
@@ -1032,7 +1033,8 @@ These are specific instructions from the user that should be followed throughout
             type: "tool-result",
             toolCallId: chunk.toolResult.id,
             toolName: "", // We'll need to find the tool name from the corresponding call
-            result: chunk.toolResult.result,
+            output:
+              chunk.toolResult.output as unknown as LanguageModelV2ToolResultOutput,
           };
 
           // Find the corresponding tool call to get the tool name

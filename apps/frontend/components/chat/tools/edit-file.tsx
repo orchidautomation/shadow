@@ -11,9 +11,9 @@ export function EditFileTool({ message }: { message: Message }) {
   const toolMeta = message.metadata?.tool;
   if (!toolMeta) return null;
 
-  const { args, status } = toolMeta;
-  const filePath = args.target_file as string;
-  const isNewFile = args.is_new_file as boolean;
+  const { input, status } = toolMeta;
+  const filePath = (input?.target_file as string) || "";
+  const isNewFile = Boolean(input?.is_new_file);
   const result = getToolResult(toolMeta, "edit_file");
   const linesAdded = result?.linesAdded || 0;
   const linesRemoved = result?.linesRemoved || 0;

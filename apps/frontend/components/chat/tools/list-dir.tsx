@@ -7,15 +7,22 @@ export function ListDirTool({ message }: { message: Message }) {
   const toolMeta = message.metadata?.tool;
   if (!toolMeta) return null;
 
-  const { args, status, result } = toolMeta;
-  const path = args.relative_workspace_path as string;
+  const { input, status, output } = toolMeta;
+  const path = (input?.relative_workspace_path as string) || "";
+
+  const rawResult = output ?? (toolMeta as unknown as { result?: unknown }).result;
 
   let parsedResult: DirectoryListing | null = null;
   try {
-    parsedResult = typeof result === "string" ? JSON.parse(result) : result;
+    parsedResult =
+      typeof rawResult === "string"
+        ? (JSON.parse(rawResult) as DirectoryListing)
+        : (rawResult as DirectoryListing | null);
   } catch {
     // If parsing fails, we'll show the raw result
   }
+
+  const hasResult = rawResult !== undefined && rawResult !== null;
 
   return (
     <ToolComponent
@@ -24,7 +31,7 @@ export function ListDirTool({ message }: { message: Message }) {
       title={path || "./"}
       collapsible
     >
-      {result && status === "COMPLETED" && (
+      {hasResult && status === "COMPLETED" && (
         <div>
           {parsedResult?.success && parsedResult.contents ? (
             <div className="flex flex-col gap-0.5">

@@ -13,11 +13,11 @@ export function SearchReplaceTool({ message }: { message: Message }) {
   const toolMeta = message.metadata?.tool;
   if (!toolMeta) return null;
 
-  const { args, status } = toolMeta;
-  const filePath = args.file_path as string;
-  const isNewFile = args.is_new_file as boolean;
-  const oldString = args.old_string as string;
-  const newString = args.new_string as string;
+  const { input, status } = toolMeta;
+  const filePath = (input?.file_path as string) || "";
+  const isNewFile = Boolean(input?.is_new_file);
+  const oldString = (input?.old_string as string) || "";
+  const newString = (input?.new_string as string) || "";
 
   const result = getToolResult(toolMeta, "search_replace");
   const linesAdded = result?.linesAdded || 0;

@@ -11,12 +11,12 @@ export function RunTerminalCmdTool({ message }: { message: Message }) {
   const toolMeta = message.metadata?.tool;
   if (!toolMeta) return null;
 
-  const { args, status } = toolMeta;
+  const { input, status } = toolMeta;
 
   const streamingPartialArgs = message.metadata?.partialArgs;
-  const command = (streamingPartialArgs?.command || args.command) as string;
+  const command = (streamingPartialArgs?.command || input?.command) as string;
 
-  const isBackground = args.is_background as boolean;
+  const isBackground = Boolean(input?.is_background);
 
   // Use typed tool result accessor
   const result = getToolResult(toolMeta, "run_terminal_cmd");

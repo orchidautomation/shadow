@@ -164,10 +164,12 @@ export class GitManager {
       const isGPT5Family =
         model === AvailableModels.GPT_5 || model === AvailableModels.GPT_5_MINI;
 
+      const maxOutputTokens = 100;
+
       const { text } = await generateText({
         model: modelInstance,
         temperature: isGPT5Family ? 1 : 0.3,
-        ...(isGPT5Family ? { maxCompletionTokens: 100 } : { maxTokens: 100 }),
+        maxOutputTokens,
         prompt: `Generate a concise git commit message for these changes. Focus on what was changed, not how. Use imperative mood (e.g., "Add", "Fix", "Update"). Keep it under 50 characters.
 
 Git diff:
@@ -179,9 +181,7 @@ Commit message:`,
           {
             model,
             diffLength: diff.length,
-            ...(model === AvailableModels.GPT_5
-              ? { maxCompletionTokens: 100 }
-              : { maxTokens: 100 }),
+            maxOutputTokens,
             temperature: isGPT5Family ? 1 : 0.3,
             workspacePath: this.workspacePath,
           }

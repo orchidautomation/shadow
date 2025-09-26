@@ -20,6 +20,7 @@ import type {
   RedactedReasoningPart,
 } from "@repo/types";
 import { TextPart, ToolResultPart } from "ai";
+import type { LanguageModelV2ToolResultOutput } from "@ai-sdk/provider";
 import type { TaskWithDetails } from "@/lib/db-operations/get-task-with-details";
 import { FileTreeResponse } from "../agent-environment/use-file-tree";
 import { Task, TodoStatus } from "@repo/db";
@@ -352,7 +353,7 @@ export function useTaskSocket(taskId: string | undefined) {
               type: "tool-call",
               toolCallId: chunk.toolCallStart.id,
               toolName: chunk.toolCallStart.name,
-              args: {}, // Empty initially
+              input: {}, // Empty initially
               streamingState: "starting",
               argsComplete: false,
             };
@@ -394,7 +395,7 @@ export function useTaskSocket(taskId: string | undefined) {
               type: "tool-call",
               toolCallId: chunk.toolCall.id,
               toolName: chunk.toolCall.name,
-              args: chunk.toolCall.args, // Complete args
+              input: chunk.toolCall.input, // Complete input
               streamingState: "complete",
               argsComplete: true,
               // Preserve partial args from streaming state
@@ -417,7 +418,8 @@ export function useTaskSocket(taskId: string | undefined) {
               type: "tool-result",
               toolCallId: chunk.toolResult.id,
               toolName,
-              result: chunk.toolResult.result,
+              output:
+                chunk.toolResult.output as unknown as LanguageModelV2ToolResultOutput,
             };
             newPartsMap.set(partId, toolResultPart);
             newPartsOrder.push(partId);
@@ -507,7 +509,7 @@ export function useTaskSocket(taskId: string | undefined) {
               type: "tool-call",
               toolCallId: chunk.toolCall.id,
               toolName: chunk.toolCall.name,
-              args: chunk.toolCall.args,
+              input: chunk.toolCall.input,
               streamingState: "complete",
               argsComplete: true,
               // Preserve partial args from streaming state
@@ -523,7 +525,7 @@ export function useTaskSocket(taskId: string | undefined) {
               type: "tool-call",
               toolCallId: chunk.toolCallStart.id,
               toolName: chunk.toolCallStart.name,
-              args: {},
+              input: {},
               streamingState: "starting",
               argsComplete: false,
             };
@@ -572,7 +574,8 @@ export function useTaskSocket(taskId: string | undefined) {
               type: "tool-result",
               toolCallId: chunk.toolResult.id,
               toolName,
-              result: chunk.toolResult.result,
+              output:
+                chunk.toolResult.output as unknown as LanguageModelV2ToolResultOutput,
             };
 
             addStreamingPart(toolResultPart, `${chunk.toolResult.id}-result`);

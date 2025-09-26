@@ -27,8 +27,6 @@ export interface StreamChunk {
     | "tool-call-delta"
     | "tool-result"
     | "reasoning"
-    | "reasoning-signature"
-    | "redacted-reasoning"
     | "init-progress"
     | "fs-change"
     | "fs-override"
@@ -56,13 +54,13 @@ export interface StreamChunk {
   toolCall?: {
     id: string;
     name: string;
-    args: Record<string, unknown>;
+    input: unknown;
   };
 
   // For tool results
   toolResult?: {
     id: string;
-    result: ToolResultTypes["result"] | ValidationErrorResult;
+    output: ToolResultTypes["result"] | ValidationErrorResult;
     isValid?: boolean;
   };
 
