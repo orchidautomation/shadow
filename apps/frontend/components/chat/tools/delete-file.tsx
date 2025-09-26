@@ -7,8 +7,8 @@ export function DeleteFileTool({ message }: { message: Message }) {
   const toolMeta = message.metadata?.tool;
   if (!toolMeta) return null;
 
-  const { args, status } = toolMeta;
-  const filePath = args.target_file as string;
+  const { input, status } = toolMeta;
+  const filePath = (input?.target_file as string) || "";
 
   const isLoading = status === "RUNNING";
 

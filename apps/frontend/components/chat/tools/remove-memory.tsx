@@ -7,8 +7,8 @@ export function RemoveMemoryTool({ message }: { message: Message }) {
   const toolMeta = message.metadata?.tool;
   if (!toolMeta) return null;
 
-  const { args } = toolMeta;
-  const memoryId = args.memoryId as string;
+  const input = toolMeta.input as Record<string, unknown>;
+  const memoryId = (input?.memoryId as string) || "";
   const result = getToolResult(toolMeta, "remove_memory");
   const content = result?.removedMemory?.content;
 

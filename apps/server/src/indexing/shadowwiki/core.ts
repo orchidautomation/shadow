@@ -9,7 +9,7 @@ import TS from "tree-sitter-typescript";
 const Python = require("tree-sitter-python");
 import { ModelProvider } from "@/agent/llm/models/model-provider";
 import { ModelType, ApiKeys } from "@repo/types";
-import { CoreMessage, generateText, LanguageModel } from "ai";
+import { ModelMessage, generateText, LanguageModel } from "ai";
 import { TaskModelContext } from "@/services/task-model-context";
 import { braintrustService } from "../../agent/llm/observability/braintrust-service";
 import { createWorkspaceManager, type ToolExecutor } from "@/execution";
@@ -884,11 +884,11 @@ async function analyzeFileWithLLM(
     return null;
   }
 
-  const maxTokens = 200;
+  const maxOutputTokens = 200;
 
   let truncatedSrc = src;
-  if (src.length > maxTokens * 4) {
-    truncatedSrc = simpleTruncation(src, maxTokens * 4);
+  if (src.length > maxOutputTokens * 4) {
+    truncatedSrc = simpleTruncation(src, maxOutputTokens * 4);
   }
 
   const wasTruncated = truncatedSrc.length < src.length;
@@ -919,7 +919,7 @@ File: ${path.basename(rel)}${wasTruncated ? " (content was truncated to focus on
       model: miniModelInstance,
       temperature: 0.6,
       messages,
-      maxTokens,
+      maxOutputTokens,
       experimental_telemetry: braintrustService.getOperationTelemetry(
         "shadowwiki-file-summary",
         {
@@ -957,7 +957,7 @@ File: ${path.basename(rel)}${wasTruncated ? " (content was truncated to focus on
 }
 
 async function chat(
-  messages: Array<CoreMessage>,
+  messages: Array<ModelMessage>,
   budget: number,
   miniModelInstance: LanguageModel
 ): Promise<string> {
@@ -965,7 +965,7 @@ async function chat(
     model: miniModelInstance,
     temperature: TEMP,
     messages,
-    maxTokens: budget,
+    maxOutputTokens: budget,
     experimental_telemetry: braintrustService.getTelemetryConfig({
       operation: "shadowwiki-directory-summary",
       messageCount: messages.length,

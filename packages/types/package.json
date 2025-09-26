@@ -19,7 +19,8 @@
   "dependencies": {
     "@repo/command-security": "*",
     "@repo/db": "*",
-    "ai": "^3.4.33",
+    "ai": "^5.0.53",
+    "zod": "^4.1.11",
     "nanoid": "^3.3.11"
   },
   "devDependencies": {

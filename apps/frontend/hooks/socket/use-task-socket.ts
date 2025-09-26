@@ -20,6 +20,7 @@ import type {
   RedactedReasoningPart,
 } from "@repo/types";
 import { TextPart, ToolResultPart } from "ai";
+import type { LanguageModelV2ToolResultOutput } from "@ai-sdk/provider";
 import type { TaskWithDetails } from "@/lib/db-operations/get-task-with-details";
 import { FileTreeResponse } from "../agent-environment/use-file-tree";
 import { Task, TodoStatus } from "@repo/db";
@@ -352,7 +353,7 @@ export function useTaskSocket(taskId: string | undefined) {
               type: "tool-call",
               toolCallId: chunk.toolCallStart.id,
               toolName: chunk.toolCallStart.name,
-              args: {}, // Empty initially
+              input: {}, // Empty initially
               streamingState: "starting",
               argsComplete: false,
             };
@@ -394,7 +395,7 @@ export function useTaskSocket(taskId: string | undefined) {
               type: "tool-call",
               toolCallId: chunk.toolCall.id,
               toolName: chunk.toolCall.name,
-              args: chunk.toolCall.args, // Complete args
+              input: chunk.toolCall.input, // Complete input
               streamingState: "complete",
               argsComplete: true,
               // Preserve partial args from streaming state
@@ -417,7 +418,8 @@ export function useTaskSocket(taskId: string | undefined) {
               type: "tool-result",
               toolCallId: chunk.toolResult.id,
               toolName,
-              result: chunk.toolResult.result,
+              output:
+                chunk.toolResult.output as unknown as LanguageModelV2ToolResultOutput,
             };
             newPartsMap.set(partId, toolResultPart);
             newPartsOrder.push(partId);
@@ -437,35 +439,8 @@ export function useTaskSocket(taskId: string | undefined) {
             if (!newPartsOrder.includes(partId)) {
               newPartsOrder.push(partId);
             }
-          } else if (
-            chunk.type === "reasoning-signature" &&
-            chunk.reasoningSignature
-          ) {
-            // Update existing reasoning part with signature
-            const partId = `reasoning-${replayReasoningCounter}`;
-            const existingReasoning = newPartsMap.get(partId);
-
-            if (existingReasoning?.type === "reasoning") {
-              const finalizedReasoning: ReasoningPart = {
-                ...existingReasoning,
-                signature: chunk.reasoningSignature,
-              };
-
-              newPartsMap.set(partId, finalizedReasoning);
-              replayReasoningCounter++;
-            }
-          } else if (
-            chunk.type === "redacted-reasoning" &&
-            chunk.redactedReasoningData
-          ) {
-            const redactedReasoningPart: RedactedReasoningPart = {
-              type: "redacted-reasoning",
-              data: chunk.redactedReasoningData,
-            };
-
-            const partId = `redacted-reasoning-${replayRedactedReasoningCounter++}`;
-            newPartsMap.set(partId, redactedReasoningPart);
-            newPartsOrder.push(partId);
+          } else {
+            // Other chunk types are ignored during replay in AI SDK v5
           }
         });
 
@@ -507,7 +482,7 @@ export function useTaskSocket(taskId: string | undefined) {
               type: "tool-call",
               toolCallId: chunk.toolCall.id,
               toolName: chunk.toolCall.name,
-              args: chunk.toolCall.args,
+              input: chunk.toolCall.input,
               streamingState: "complete",
               argsComplete: true,
               // Preserve partial args from streaming state
@@ -523,7 +498,7 @@ export function useTaskSocket(taskId: string | undefined) {
               type: "tool-call",
               toolCallId: chunk.toolCallStart.id,
               toolName: chunk.toolCallStart.name,
-              args: {},
+              input: {},
               streamingState: "starting",
               argsComplete: false,
             };
@@ -572,7 +547,8 @@ export function useTaskSocket(taskId: string | undefined) {
               type: "tool-result",
               toolCallId: chunk.toolResult.id,
               toolName,
-              result: chunk.toolResult.result,
+              output:
+                chunk.toolResult.output as unknown as LanguageModelV2ToolResultOutput,
             };
 
             addStreamingPart(toolResultPart, `${chunk.toolResult.id}-result`);
@@ -688,37 +664,7 @@ export function useTaskSocket(taskId: string | undefined) {
           }
           break;
 
-        case "reasoning-signature":
-          if (chunk.reasoningSignature) {
-            // Update existing reasoning part in streaming parts with signature
-            const partId = `reasoning-${reasoningCounterRef.current}`;
-            const existingPart = streamingParts.current.get(partId);
-
-            if (existingPart?.type === "reasoning") {
-              const finalizedReasoning: ReasoningPart = {
-                ...existingPart,
-                signature: chunk.reasoningSignature,
-              };
-
-              addStreamingPart(finalizedReasoning, partId);
-              reasoningCounterRef.current++;
-            }
-          }
-          break;
-
-        case "redacted-reasoning":
-          if (chunk.redactedReasoningData) {
-            const redactedReasoningPart: RedactedReasoningPart = {
-              type: "redacted-reasoning",
-              data: chunk.redactedReasoningData,
-            };
-
-            addStreamingPart(
-              redactedReasoningPart,
-              `redacted-reasoning-${redactedReasoningCounterRef.current++}`
-            );
-          }
-          break;
+        // Other legacy reasoning chunk types are not used in AI SDK v5
 
         case "init-progress":
           if (chunk.initProgress) {

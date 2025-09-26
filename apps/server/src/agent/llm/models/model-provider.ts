@@ -64,7 +64,8 @@ export class ModelProvider {
               "X-Title": "Shadow Agent",
             },
           });
-          const model = openrouterClient.chat(modelId);
+          const model =
+            openrouterClient.languageModel(modelId) as unknown as LanguageModel;
 
           console.log(`[MODEL_PROVIDER] Created OpenRouter model: ${modelId}`);
           return model;

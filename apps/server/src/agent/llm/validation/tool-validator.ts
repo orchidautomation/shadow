@@ -4,7 +4,7 @@ import {
   ToolResultSchemas,
   ValidationErrorResult,
   createValidator,
-  isTransformedMCPTool,
+  isMCPTool,
 } from "@repo/types";
 import { ValidationHelpers } from "./validation-helpers";
 
@@ -35,8 +35,7 @@ export class ToolValidator {
           };
         }
 
-        // Check transformed MCP format (server_tool)
-        if (isTransformedMCPTool(toolName)) {
+        if (isMCPTool(toolName)) {
           return {
             isValid: true,
             validatedResult: result as ToolResultTypes["result"],

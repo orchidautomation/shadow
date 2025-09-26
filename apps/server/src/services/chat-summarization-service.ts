@@ -93,7 +93,7 @@ ${processedContent}
       const { text } = await generateText({
         model: miniModelInstance,
         temperature: 0.1,
-        maxTokens: 300,
+        maxOutputTokens: 300,
         messages: [
           {
             role: "system",
@@ -167,9 +167,9 @@ Be concise but capture the essential context needed to understand the project st
         case "tool-call": {
           const toolCall = part as ToolCallPart;
           const argsStr =
-            typeof toolCall.args === "object"
-              ? JSON.stringify(toolCall.args, null, 2)
-              : String(toolCall.args);
+            typeof toolCall.input === "object"
+              ? JSON.stringify(toolCall.input, null, 2)
+              : String(toolCall.input);
           const truncatedArgs = this.truncateLongContent(argsStr);
           xmlParts.push(
             `<tool_call>${toolCall.toolName}: ${truncatedArgs}</tool_call>`
@@ -180,9 +180,9 @@ Be concise but capture the essential context needed to understand the project st
         case "tool-result": {
           const toolResult = part as ToolResultPart;
           const resultStr =
-            typeof toolResult.result === "object"
-              ? JSON.stringify(toolResult.result, null, 2)
-              : String(toolResult.result);
+            typeof toolResult.output === "object"
+              ? JSON.stringify(toolResult.output, null, 2)
+              : String(toolResult.output);
           const truncatedResult = this.truncateLongContent(resultStr);
           xmlParts.push(
             `<tool_result>${toolResult.toolName}: ${truncatedResult}</tool_result>`

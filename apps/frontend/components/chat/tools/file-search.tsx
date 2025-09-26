@@ -8,8 +8,8 @@ export function FileSearchTool({ message }: { message: Message }) {
   const toolMeta = message.metadata?.tool;
   if (!toolMeta) return null;
 
-  const { args, status } = toolMeta;
-  const query = args.query as string;
+  const { input, status } = toolMeta;
+  const query = (input?.query as string) || "";
 
   const result = getToolResult(toolMeta, "file_search");
   const files = result?.files || [];

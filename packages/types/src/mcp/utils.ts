@@ -5,32 +5,20 @@ export interface ParsedMCPToolName {
   displayToolName: string;
 }
 
-const KNOWN_MCP_TOOLS = new Set([
-  "context7_resolve_library_id",
-  "context7_get_library_docs",
-]);
-
-const MCP_TOOL_MAPPINGS: Record<string, string> = {
-  context7_resolve_library_id: "context7:resolve-library-id",
-  context7_get_library_docs: "context7:get-library-docs",
-};
-
 /**
  * Transform MCP tool name from server:tool-name to server_tool_name for LLM compatibility
  * Replaces both colons (:) and hyphens (-) with underscores (_)
  */
 export function transformMCPToolName(originalName: string): string {
-  const transformed = originalName.replace(/[:-]/g, "_");
-
-  return transformed;
+  return originalName.replace(/[:-]/g, "_");
 }
 
 export function isOriginalMCPTool(toolName: string): boolean {
-  return Object.values(MCP_TOOL_MAPPINGS).includes(toolName);
+  return toolName.includes(":");
 }
 
 export function isTransformedMCPTool(toolName: string): boolean {
-  return KNOWN_MCP_TOOLS.has(toolName);
+  return !isOriginalMCPTool(toolName) && toolName.includes("_");
 }
 
 export function isMCPTool(toolName: string): boolean {
@@ -38,39 +26,33 @@ export function isMCPTool(toolName: string): boolean {
 }
 
 export function parseMCPToolName(toolName: string): ParsedMCPToolName | null {
-  if (!isMCPTool(toolName)) {
-    return null;
-  }
-
-  let serverName: string;
-  let toolNamePart: string;
+  let serverName: string | undefined;
+  let toolNamePart: string | undefined;
 
   if (toolName.includes(":")) {
     // Original format: server:tool
     const parts = toolName.split(":");
-    serverName = parts[0] || "MCP";
-    toolNamePart = parts[1] || "Tool";
-  } else {
-    // Transformed format: server_tool
+    serverName = parts[0];
+    toolNamePart = parts.slice(1).join(":");
+  } else if (toolName.includes("_")) {
     const underscoreIndex = toolName.indexOf("_");
     if (underscoreIndex > 0) {
       serverName = toolName.substring(0, underscoreIndex);
-      toolNamePart = toolName.substring(underscoreIndex + 1);
-    } else {
-      return null;
+      toolNamePart = toolName.substring(underscoreIndex + 1).replace(/_/g, "-");
     }
   }
 
-  const displayServerName = serverName
-    ? serverName.charAt(0).toUpperCase() + serverName.slice(1)
-    : "MCP";
+  if (!serverName || !toolNamePart) {
+    return null;
+  }
+
+  const displayServerName =
+    serverName.charAt(0).toUpperCase() + serverName.slice(1);
 
   const displayToolName = toolNamePart
-    ? toolNamePart
-        .split(/[-_]/)
-        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-        .join(" ")
-    : "Tool";
+    .split(/[-_]/)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
 
   return {
     serverName,
@@ -83,7 +65,22 @@ export function parseMCPToolName(toolName: string): ParsedMCPToolName | null {
 export function getOriginalMCPToolName(
   transformedName: string
 ): string | undefined {
-  return MCP_TOOL_MAPPINGS[transformedName];
+  if (isOriginalMCPTool(transformedName)) {
+    return transformedName;
+  }
+
+  if (!transformedName.includes("_")) {
+    return undefined;
+  }
+
+  const underscoreIndex = transformedName.indexOf("_");
+  if (underscoreIndex <= 0) {
+    return undefined;
+  }
+
+  const server = transformedName.substring(0, underscoreIndex);
+  const tool = transformedName.substring(underscoreIndex + 1).replace(/_/g, "-");
+  return `${server}:${tool}`;
 }
 
 // For frontend tool UI title

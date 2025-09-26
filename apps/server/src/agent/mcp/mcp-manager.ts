@@ -1,4 +1,4 @@
-import { experimental_createMCPClient } from "ai";
+import { experimental_createMCPClient as createMCPClient } from "ai";
 import type { ToolSet } from "ai";
 import type { MCPServerConfig, MCPClientWrapper } from "./types";
 
@@ -59,7 +59,7 @@ export class MCPManager {
               `SSE transport requires URL for server ${config.name}`
             );
           }
-          client = await experimental_createMCPClient({
+          client = await createMCPClient({
             transport: {
               type: "sse",
               url: config.url,
@@ -85,7 +85,7 @@ export class MCPManager {
             );
           }
           // HTTP transport currently uses SSE endpoint
-          client = await experimental_createMCPClient({
+          client = await createMCPClient({
             transport: {
               type: "sse",
               url: config.url,
@@ -153,7 +153,9 @@ export class MCPManager {
           for (const [toolName, toolDefinition] of Object.entries(
             serverTools
           )) {
-            const prefixedName = `${clientWrapper.serverName}:${toolName}`;
+            const prefixedName = toolName.includes(":")
+              ? toolName
+              : `${clientWrapper.serverName}:${toolName}`;
             toolSet[prefixedName] = toolDefinition as any; // Type assertion for MCP tools
           }
         }

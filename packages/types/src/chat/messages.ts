@@ -1,5 +1,5 @@
 import type {
-  CoreMessage,
+  ModelMessage,
   TextPart,
   ToolCallPart as BaseToolCallPart,
   ToolResultPart,
@@ -83,9 +83,9 @@ export type Message = {
 export interface MessageMetadata {
   tool?: {
     name: string;
-    args: Record<string, unknown>;
+    input: Record<string, unknown>;
     status: ToolExecutionStatusType;
-    result?: ToolResultTypes["result"];
+    output?: ToolResultTypes["result"];
   };
 
   parts?: AssistantMessagePart[];
@@ -130,9 +130,9 @@ export const isSystemMessage = (
   message.role.toLowerCase() === "system";
 
 // AI SDK compatible message conversion
-export function toCoreMessage(message: Message): CoreMessage {
+export function toModelMessage(message: Message): ModelMessage {
   return {
     role: message.role,
     content: message.content,
-  } as CoreMessage;
+  } as ModelMessage;
 }

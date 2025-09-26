@@ -7,8 +7,8 @@ export function ListMemoriesTool({ message }: { message: Message }) {
   const toolMeta = message.metadata?.tool;
   if (!toolMeta) return null;
 
-  const { args, status } = toolMeta;
-  const category = args.category as string | undefined;
+  const { input, status } = toolMeta;
+  const category = input?.category as string | undefined;
   const result = getToolResult(toolMeta, "list_memories");
 
   const title = category

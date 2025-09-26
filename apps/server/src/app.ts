@@ -24,11 +24,11 @@ const app = express();
 export const chatService = new ChatService();
 const initializationEngine = new TaskInitializationEngine();
 
+const modelEnumValues = Object.values(AvailableModels) as [ModelType, ...ModelType[]];
+
 const initiateTaskSchema = z.object({
   message: z.string().min(1, "Message is required"),
-  model: z.enum(Object.values(AvailableModels) as [string, ...string[]], {
-    errorMap: () => ({ message: "Invalid model type" }),
-  }),
+  model: z.enum(modelEnumValues),
   userId: z.string().min(1, "User ID is required"),
 });
 

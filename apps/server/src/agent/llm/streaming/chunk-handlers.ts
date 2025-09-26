@@ -1,12 +1,11 @@
 import {
   AIStreamChunk,
   StreamChunk,
-  ToolName,
   ToolResultSchemas,
   ValidationErrorResult,
   getModelProvider,
   ModelType,
-  isTransformedMCPTool,
+  isMCPTool,
 } from "@repo/types";
 import { ToolValidator } from "../validation/tool-validator";
 
@@ -16,10 +15,18 @@ export class ChunkHandlers {
   handleTextDelta(
     chunk: AIStreamChunk & { type: "text-delta" }
   ): StreamChunk | null {
-    if (chunk.textDelta) {
+    const text =
+      "text" in chunk && typeof chunk.text === "string"
+        ? chunk.text
+        :
+          "delta" in chunk && typeof chunk.delta === "string"
+          ? chunk.delta
+          : (chunk as { textDelta?: string }).textDelta;
+
+    if (text) {
       return {
         type: "content",
-        content: chunk.textDelta,
+        content: text,
       };
     }
     return null;
@@ -27,7 +34,7 @@ export class ChunkHandlers {
 
   handleToolCall(
     chunk: AIStreamChunk & { type: "tool-call" },
-    toolCallMap: Map<string, ToolName>
+    toolCallMap: Map<string, string>
   ): StreamChunk[] {
     const chunks: StreamChunk[] = [];
 
@@ -37,17 +44,17 @@ export class ChunkHandlers {
       toolCall: {
         id: chunk.toolCallId,
         name: chunk.toolName,
-        args: chunk.args,
+        input: chunk.input,
       },
     });
 
     if (
       chunk.toolName in ToolResultSchemas ||
-      isTransformedMCPTool(chunk.toolName)
+      isMCPTool(chunk.toolName)
     ) {
       // Valid tool (native or MCP) - store in map for result processing
-      toolCallMap.set(chunk.toolCallId, chunk.toolName as ToolName);
-      if (isTransformedMCPTool(chunk.toolName)) {
+      toolCallMap.set(chunk.toolCallId, chunk.toolName);
+      if (isMCPTool(chunk.toolName)) {
         console.log(
           `✅ [MCP_STREAMING] Registered MCP tool call ID: ${chunk.toolCallId} for ${chunk.toolName}`
         );
@@ -77,7 +84,7 @@ export class ChunkHandlers {
         type: "tool-result",
         toolResult: {
           id: chunk.toolCallId,
-          result: errorResult,
+          output: errorResult,
           isValid: false,
         },
       });
@@ -87,11 +94,11 @@ export class ChunkHandlers {
   }
 
   /**
-   * Handle tool-call-streaming-start chunks
+   * Handle tool-input-start chunks
    */
-  handleToolCallStreamingStart(
-    chunk: AIStreamChunk & { type: "tool-call-streaming-start" },
-    toolCallMap: Map<string, ToolName>
+  handleToolInputStart(
+    chunk: AIStreamChunk & { type: "tool-input-start" },
+    toolCallMap: Map<string, string>
   ): StreamChunk[] {
     const chunks: StreamChunk[] = [];
 
@@ -99,19 +106,19 @@ export class ChunkHandlers {
     chunks.push({
       type: "tool-call-start",
       toolCallStart: {
-        id: chunk.toolCallId,
+        id: chunk.id,
         name: chunk.toolName,
       },
     });
 
     if (
       chunk.toolName in ToolResultSchemas ||
-      isTransformedMCPTool(chunk.toolName)
+      isMCPTool(chunk.toolName)
     ) {
-      toolCallMap.set(chunk.toolCallId, chunk.toolName as ToolName);
-      if (isTransformedMCPTool(chunk.toolName)) {
+      toolCallMap.set(chunk.id, chunk.toolName);
+      if (isMCPTool(chunk.toolName)) {
         console.log(
-          `✅ [MCP_STREAMING_START] Registered MCP streaming tool ID: ${chunk.toolCallId} for ${chunk.toolName}`
+          `✅ [MCP_STREAMING_START] Registered MCP streaming tool ID: ${chunk.id} for ${chunk.toolName}`
         );
       }
     } else {
@@ -124,10 +131,11 @@ export class ChunkHandlers {
   }
 
   /**
-   * Handle tool-call-delta chunks
+   * Handle tool-input-delta chunks
    */
-  handleToolCallDelta(
-    chunk: AIStreamChunk & { type: "tool-call-delta" }
+  handleToolInputDelta(
+    chunk: AIStreamChunk & { type: "tool-input-delta" },
+    toolCallMap: Map<string, string>
   ): StreamChunk[] {
     const chunks: StreamChunk[] = [];
 
@@ -135,9 +143,12 @@ export class ChunkHandlers {
     chunks.push({
       type: "tool-call-delta",
       toolCallDelta: {
-        id: chunk.toolCallId,
-        name: chunk.toolName,
-        argsTextDelta: chunk.argsTextDelta,
+        id: chunk.id,
+        name: toolCallMap.get(chunk.id) || "unknown",
+        argsTextDelta:
+          "delta" in chunk && typeof chunk.delta === "string"
+            ? chunk.delta
+            : (chunk as { argsTextDelta?: string }).argsTextDelta || "",
       },
     });
 
@@ -149,7 +160,7 @@ export class ChunkHandlers {
    */
   handleToolResult(
     chunk: AIStreamChunk & { type: "tool-result" },
-    toolCallMap: Map<string, ToolName>
+    toolCallMap: Map<string, string>
   ): StreamChunk | null {
     const toolName = toolCallMap.get(chunk.toolCallId);
 
@@ -162,7 +173,7 @@ export class ChunkHandlers {
     // This catches: malformed tool outputs, implementation bugs, external service failures
     const validation = this.toolValidator.validateToolResult(
       toolName,
-      chunk.result
+      chunk.output
     );
 
     if (validation.isValid) {
@@ -171,7 +182,7 @@ export class ChunkHandlers {
         type: "tool-result",
         toolResult: {
           id: chunk.toolCallId,
-          result: validation.validatedResult,
+          output: validation.validatedResult,
           isValid: true,
         },
       };
@@ -187,11 +198,34 @@ export class ChunkHandlers {
         type: "tool-result",
         toolResult: {
           id: chunk.toolCallId,
-          result: validation.validatedResult,
+          output: validation.validatedResult,
           isValid: false,
         },
       };
     }
+  }
+
+  handleToolError(chunk: AIStreamChunk & { type: "tool-error" }): StreamChunk {
+    const errorResult: ValidationErrorResult = {
+      success: false,
+      error:
+        chunk.error instanceof Error
+          ? chunk.error.message
+          : typeof chunk.error === "string"
+          ? chunk.error
+          : "Tool execution failed",
+      suggestedFix: "Review the tool input and retry the call.",
+      originalResult: chunk.error,
+    };
+
+    return {
+      type: "tool-result",
+      toolResult: {
+        id: chunk.toolCallId,
+        output: errorResult,
+        isValid: false,
+      },
+    };
   }
 
   /**
@@ -204,13 +238,22 @@ export class ChunkHandlers {
     const chunks: StreamChunk[] = [];
 
     // Emit final usage and completion
-    if (chunk.usage) {
+    const usage =
+      "totalUsage" in chunk && chunk.totalUsage
+        ? chunk.totalUsage
+        : (chunk as { usage?: { inputTokens?: number; outputTokens?: number; totalTokens?: number } }).usage;
+
+    if (usage) {
+      const promptTokens = usage.inputTokens ?? 0;
+      const completionTokens = usage.outputTokens ?? 0;
+      const totalTokens = usage.totalTokens ?? promptTokens + completionTokens;
+
       chunks.push({
         type: "usage",
         usage: {
-          promptTokens: chunk.usage.promptTokens,
-          completionTokens: chunk.usage.completionTokens,
-          totalTokens: chunk.usage.totalTokens,
+          promptTokens,
+          completionTokens,
+          totalTokens,
           // Include cache metadata for Anthropic models if available
           // Note: Cache metadata will be available in future AI SDK versions
           // For now, we'll log when cache control is enabled for debugging
@@ -230,6 +273,27 @@ export class ChunkHandlers {
     return chunks;
   }
 
+  handleFinishStep(
+    chunk: AIStreamChunk & { type: "finish-step" }
+  ): StreamChunk | null {
+    if (!chunk.usage) {
+      return null;
+    }
+
+    const promptTokens = chunk.usage.inputTokens ?? 0;
+    const completionTokens = chunk.usage.outputTokens ?? 0;
+    const totalTokens = chunk.usage.totalTokens ?? promptTokens + completionTokens;
+
+    return {
+      type: "usage",
+      usage: {
+        promptTokens,
+        completionTokens,
+        totalTokens,
+      },
+    };
+  }
+
   handleError(chunk: AIStreamChunk & { type: "error" }): StreamChunk {
     return {
       type: "error",
@@ -242,32 +306,20 @@ export class ChunkHandlers {
   }
 
   handleReasoning(
-    chunk: AIStreamChunk & { type: "reasoning" }
+    chunk: AIStreamChunk & { type: "reasoning-delta" }
   ): StreamChunk | null {
-    if (chunk.textDelta) {
+    const text =
+      "text" in chunk && typeof chunk.text === "string"
+        ? chunk.text
+        : (chunk as { textDelta?: string }).textDelta;
+
+    if (text) {
       return {
         type: "reasoning",
-        reasoning: chunk.textDelta,
+        reasoning: text,
       };
     }
     return null;
   }
 
-  handleReasoningSignature(
-    chunk: AIStreamChunk & { type: "reasoning-signature" }
-  ): StreamChunk | null {
-    return {
-      type: "reasoning-signature",
-      reasoningSignature: chunk.signature,
-    };
-  }
-
-  handleRedactedReasoning(
-    chunk: AIStreamChunk & { type: "redacted-reasoning" }
-  ): StreamChunk | null {
-    return {
-      type: "redacted-reasoning",
-      redactedReasoningData: chunk.data,
-    };
-  }
 }

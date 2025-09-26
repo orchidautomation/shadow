@@ -9,16 +9,16 @@ export function MCPTool({ message }: { message: Message }) {
   if (!toolMeta) return null;
 
   // Get custom title and prefix using utility functions
-  const title = getMCPToolTitle(toolMeta.name, toolMeta.args || {});
+  const title = getMCPToolTitle(toolMeta.name, toolMeta.input || {});
   const prefix = getMCPToolPrefix(toolMeta.name);
 
   const renderMarkdownOnly = () => {
-    if (!toolMeta.result) {
+    if (!toolMeta.output) {
       return null;
     }
 
-    if (typeof toolMeta.result === "string") {
-      const metaResult = toolMeta.result as string;
+    if (typeof toolMeta.output === "string") {
+      const metaResult = toolMeta.output as string;
       const content =
         metaResult.length > 1000
           ? `${metaResult.slice(0, 1000)}\n\n**+ ${metaResult.length - 1000} more chars**`
@@ -27,8 +27,8 @@ export function MCPTool({ message }: { message: Message }) {
       return <FadedMarkdown content={content} id={`mcp-${message.id}`} />;
     }
 
-    if (typeof toolMeta.result === "object") {
-      const result = toolMeta.result;
+    if (typeof toolMeta.output === "object") {
+      const result = toolMeta.output;
 
       // Handle Context7 format with content array - show content[0].text
       if (

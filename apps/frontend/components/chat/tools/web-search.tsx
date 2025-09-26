@@ -8,9 +8,9 @@ export function WebSearchTool({ message }: { message: Message }) {
   const toolMeta = message.metadata?.tool;
   if (!toolMeta) return null;
 
-  const { args, status } = toolMeta;
-  const query = args.query as string;
-  const domain = args.domain as string | undefined;
+  const { input, status } = toolMeta;
+  const query = (input?.query as string) || "";
+  const domain = input?.domain as string | undefined;
 
   const result = getToolResult(
     toolMeta,

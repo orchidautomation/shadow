@@ -1,4 +1,4 @@
-import { generateText } from "ai";
+import { generateText, LanguageModel } from "ai";
 import { openai } from "@ai-sdk/openai";
 import { anthropic } from "@ai-sdk/anthropic";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
@@ -44,18 +44,18 @@ export async function generateTaskTitleAndBranch(
       };
     }
 
-    const model =
+    const model: LanguageModel =
       modelConfig.provider === "openai"
         ? openai(modelConfig.modelChoice)
         : modelConfig.provider === "anthropic"
           ? anthropic(modelConfig.modelChoice)
-          : createOpenRouter({
+          : (createOpenRouter({
               apiKey: apiKeys.openrouter!,
               headers: {
                 "HTTP-Referer": "https://shadowrealm.ai",
                 "X-Title": "Shadow Agent",
               },
-            }).chat(modelConfig.modelChoice);
+            }).languageModel(modelConfig.modelChoice) as unknown as LanguageModel);
 
     const { text: generatedText } = await generateText({
       model,
