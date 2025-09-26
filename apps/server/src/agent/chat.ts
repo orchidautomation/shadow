@@ -8,7 +8,6 @@ import {
   ApiKeys,
   QueuedActionUI,
   ReasoningPart,
-  RedactedReasoningPart,
   generateTaskId,
 } from "@repo/types";
 import { TextPart, ToolCallPart, ToolResultPart } from "ai";
@@ -940,67 +939,8 @@ These are specific instructions from the user that should be followed throughout
           }
         }
 
-        if (chunk.type === "reasoning-signature" && chunk.reasoningSignature) {
-          // Add signature to current reasoning part
-          const currentReasoning = activeReasoningParts.get(reasoningCounter);
-          if (currentReasoning) {
-            currentReasoning.signature = chunk.reasoningSignature;
-            // Finalize this reasoning part
-            assistantParts.push(currentReasoning);
-            // Remove from active parts to prevent duplication at stream end
-            activeReasoningParts.delete(reasoningCounter);
-            reasoningCounter++;
-
-            // Schedule batched update with finalized reasoning part
-            if (assistantMessageId) {
-              databaseBatchService.scheduleAssistantUpdate(taskId, {
-                messageId: assistantMessageId,
-                assistantParts: [...assistantParts], // Copy array
-                context,
-                usageMetadata,
-                finishReason,
-                lastUpdateTime: Date.now(),
-              });
-            }
-          }
-        }
-
-        if (
-          chunk.type === "redacted-reasoning" &&
-          chunk.redactedReasoningData
-        ) {
-          const redactedPart: RedactedReasoningPart = {
-            type: "redacted-reasoning" as const,
-            data: chunk.redactedReasoningData,
-          };
-          assistantParts.push(redactedPart);
-
-          // Create assistant message if not already created
-          if (assistantSequence === null) {
-            assistantSequence = await this.getNextSequence(taskId);
-            const assistantMsg = await this.saveAssistantMessage(
-              taskId,
-              "[Redacted reasoning]", // Store placeholder content
-              context.getMainModel(),
-              assistantSequence,
-              {
-                isStreaming: true,
-                parts: assistantParts,
-              }
-            );
-            assistantMessageId = assistantMsg.id;
-          } else if (assistantMessageId) {
-            // Schedule batched update with redacted reasoning part
-            databaseBatchService.scheduleAssistantUpdate(taskId, {
-              messageId: assistantMessageId,
-              assistantParts: [...assistantParts], // Copy array
-              context,
-              usageMetadata,
-              finishReason,
-              lastUpdateTime: Date.now(),
-            });
-          }
-        }
+        // In AI SDK v5, we only receive reasoning deltas; signatures/redactions
+        // are not streamed as separate chunk types. Finalization happens on finish.
 
         // Handle tool calls
         if (chunk.type === "tool-call" && chunk.toolCall) {

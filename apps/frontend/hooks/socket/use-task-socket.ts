@@ -439,35 +439,8 @@ export function useTaskSocket(taskId: string | undefined) {
             if (!newPartsOrder.includes(partId)) {
               newPartsOrder.push(partId);
             }
-          } else if (
-            chunk.type === "reasoning-signature" &&
-            chunk.reasoningSignature
-          ) {
-            // Update existing reasoning part with signature
-            const partId = `reasoning-${replayReasoningCounter}`;
-            const existingReasoning = newPartsMap.get(partId);
-
-            if (existingReasoning?.type === "reasoning") {
-              const finalizedReasoning: ReasoningPart = {
-                ...existingReasoning,
-                signature: chunk.reasoningSignature,
-              };
-
-              newPartsMap.set(partId, finalizedReasoning);
-              replayReasoningCounter++;
-            }
-          } else if (
-            chunk.type === "redacted-reasoning" &&
-            chunk.redactedReasoningData
-          ) {
-            const redactedReasoningPart: RedactedReasoningPart = {
-              type: "redacted-reasoning",
-              data: chunk.redactedReasoningData,
-            };
-
-            const partId = `redacted-reasoning-${replayRedactedReasoningCounter++}`;
-            newPartsMap.set(partId, redactedReasoningPart);
-            newPartsOrder.push(partId);
+          } else {
+            // Other chunk types are ignored during replay in AI SDK v5
           }
         });
 
@@ -691,37 +664,7 @@ export function useTaskSocket(taskId: string | undefined) {
           }
           break;
 
-        case "reasoning-signature":
-          if (chunk.reasoningSignature) {
-            // Update existing reasoning part in streaming parts with signature
-            const partId = `reasoning-${reasoningCounterRef.current}`;
-            const existingPart = streamingParts.current.get(partId);
-
-            if (existingPart?.type === "reasoning") {
-              const finalizedReasoning: ReasoningPart = {
-                ...existingPart,
-                signature: chunk.reasoningSignature,
-              };
-
-              addStreamingPart(finalizedReasoning, partId);
-              reasoningCounterRef.current++;
-            }
-          }
-          break;
-
-        case "redacted-reasoning":
-          if (chunk.redactedReasoningData) {
-            const redactedReasoningPart: RedactedReasoningPart = {
-              type: "redacted-reasoning",
-              data: chunk.redactedReasoningData,
-            };
-
-            addStreamingPart(
-              redactedReasoningPart,
-              `redacted-reasoning-${redactedReasoningCounterRef.current++}`
-            );
-          }
-          break;
+        // Other legacy reasoning chunk types are not used in AI SDK v5
 
         case "init-progress":
           if (chunk.initProgress) {
